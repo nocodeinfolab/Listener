@@ -18,6 +18,7 @@
     "start": "node src/index.js"
   },
   "dependencies": {
+    "@the-convocation/twitter-scraper": "^0.22.3",
     "dotenv": "^16.4.5",
     "pg": "^8.11.3"
   }
