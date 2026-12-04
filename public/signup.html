@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create an account</title>
+  <style>
+    :root { --brand: #0f766e; --bg: #f6f8fa; --text: #0f172a; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text);
+           display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 2rem 0; }
+    form { background: #fff; padding: 2rem; border-radius: 12px; width: min(380px, 92vw);
+           box-shadow: 0 1px 8px rgba(0,0,0,.08); display: grid; gap: .75rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.35rem; }
+    p.sub { margin: 0 0 .5rem; font-size: .9rem; color: #64748b; }
+    label { font-size: .85rem; color: #334155; display: block; margin-bottom: .15rem; }
+    input { padding: .65rem; font-size: 1rem; border-radius: 8px; border: 1px solid #cbd5e1;
+            width: 100%; box-sizing: border-box; }
+    button { padding: .65rem; font-size: 1rem; border-radius: 8px; border: 0; cursor: pointer;
+             background: var(--brand); color: #fff; }
+    button[disabled] { opacity: .6; cursor: default; }
+    #err { color: #b91c1c; min-height: 1.2em; margin: 0; font-size: .9rem; }
+    .foot { margin: .25rem 0 0; font-size: .88rem; color: #475569; text-align: center; }
+    .foot a { color: var(--brand); text-decoration: none; }
+    .foot a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <form id="f">
+    <h1>Create an account</h1>
+    <p class="sub">One account per business. You can add team members later.</p>
+
+    <div>
+      <label for="business">Business name</label>
+      <input id="business" type="text" maxlength="80" autocomplete="organization" required>
+    </div>
+
+    <div>
+      <label for="name">Your name</label>
+      <input id="name" type="text" maxlength="100" autocomplete="name" required>
+    </div>
+
+    <div>
+      <label for="email">Email</label>
+      <input id="email" type="email" maxlength="200" autocomplete="username" required>
+    </div>
+
+    <div>
+      <label for="password">Password</label>
+      <input id="password" type="password" minlength="10" maxlength="200"
+             autocomplete="new-password" required>
+    </div>
+
+    <div>
+      <label for="password2">Repeat password</label>
+      <input id="password2" type="password" minlength="10" maxlength="200"
+             autocomplete="new-password" required>
+    </div>
+
+    <button id="go" type="submit">Create account</button>
+    <p id="err"></p>
+    <p class="foot">Already have an account? <a href="/login.html">Sign in</a></p>
+  </form>
+
+  <script>
+    const f = document.getElementById('f');
+    const go = document.getElementById('go');
+    const err = document.getElementById('err');
+
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      go.disabled = true;
+      go.textContent = 'Creating…';
+      try {
+        const res = await fetch('/api/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            business: document.getElementById('business').value,
+            name: document.getElementById('name').value,
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value,
+            password2: document.getElementById('password2').value,
+          }),
+        });
+        if (res.ok) { location.href = '/'; return; }
+        const body = await res.json().catch(() => ({}));
+        err.textContent = body.error || 'Could not create the account';
+      } catch {
+        err.textContent = 'Could not reach the server';
+      } finally {
+        go.disabled = false;
+        go.textContent = 'Create account';
+      }
+    });
+  </script>
+</body>
+</html>

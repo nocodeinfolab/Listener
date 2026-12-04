@@ -1,3 +1,21 @@
 node_modules/
 .env
 *.log
+
+# python venv (old)
+.venv-old/
+.venv/
+venv/
+
+# local logs (not *.log — your files are log.txt)
+log.txt
+db/log.txt
+src/log.txt
+src/sources/log.txt
+*.log
+
+# scraper output — contains real handles / PII
+results/
+
+# throwaway diagnostics
+scratch-*.mjs

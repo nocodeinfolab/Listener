@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pipeline · Listener</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <style>
+    /* ---------- Tones (shared by chips, stage bars, push state) ---------- */
+    :root {
+      --t-neutral: #8a948f; --t-progress: #2f6fdb; --t-good: #178a4a; --t-bad: #b3372b;
+      --m-demand: #178a4a; --m-research: #2f6fdb; --m-policy: #6d4bc4; --m-brand: #c0306f;
+    }
+    [hidden] { display: none !important; }
+
+    /* ---------- Header ---------- */
+    .head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+    .head-row h1 { margin: 0; }
+    .head-sub { color: var(--muted); margin: 4px 0 0; font-size: 14px; }
+
+    /* ---------- Mode tabs: underline tabs with a colour key ---------- */
+    .mode-tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+    .mode-tabs::-webkit-scrollbar { display: none; }
+    .mode-tabs button {
+      display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; font: inherit; font-weight: 500;
+      color: var(--muted); padding: 12px 0; cursor: pointer; white-space: nowrap; box-shadow: inset 0 -2px 0 transparent;
+      transition: color var(--ease), box-shadow var(--ease);
+    }
+    .mode-tabs button:hover { color: var(--ink); }
+    .mode-tabs button.on { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--teal); }
+    .mode-tabs button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .dot { width: 8px; height: 8px; padding: 0; border-radius: 99px; background: var(--t-neutral); flex: none; }
+    .dot.demand { background: var(--m-demand); } .dot.research { background: var(--m-research); }
+    .dot.policy { background: var(--m-policy); } .dot.brand { background: var(--m-brand); }
+
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 16px 0 18px; }
+    .mode-tagline { color: var(--muted); font-size: 14px; margin: 0; max-width: 52ch; }
+    .toolbar .filters { margin: 0; }
+    .toolbar select { height: 36px; font-size: 13px; box-shadow: none; }
+
+    .toast { color: var(--teal); font-size: 13px; font-weight: 600; margin: 8px 0 0; }
+
+    /* ---------- Layout ---------- */
+    @media (min-width: 1001px) { .split { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.25fr); } }
+
+    /* ---------- List rows ---------- */
+    .split .row.row-pipe { grid-template-columns: 40px 1fr; gap: 14px; padding: 16px 18px 14px; }
+    .row-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+    .row-top .grow { flex: 1; }
+    .row-pipe .hl { margin: 0 0 6px; font-size: 16px; }
+    .row-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--muted); }
+    .row-meta b { font-weight: 500; color: var(--ink); }
+    .row-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+    .pipe-follow { font-size: 12px; color: var(--muted); }
+    .pipe-follow.overdue { color: var(--danger); font-weight: 600; }
+    .prio { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; text-transform: capitalize; }
+    .prio i { width: 8px; height: 8px; border-radius: 99px; background: #aab3af; }
+    .prio.high i { background: var(--danger); } .prio.medium i { background: #c98a1b; }
+
+    /* Stage bar: where this item sits in its mode's pipeline */
+    .stagebar { display: flex; gap: 3px; flex: 1; max-width: 180px; }
+    .stagebar i { flex: 1; height: 4px; border-radius: 99px; background: #e6e2d8; }
+    .stagebar i.fill { background: var(--tone, var(--t-neutral)); }
+    .tone-neutral { --tone: var(--t-neutral); } .tone-progress { --tone: var(--t-progress); }
+    .tone-good { --tone: var(--t-good); } .tone-bad { --tone: var(--t-bad); }
+
+    /* Chips */
+    .st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--tone, var(--ink)); }
+    .st::before { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--tone, var(--t-neutral)); }
+    .mode-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink); }
+    .meta-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .meta-chip { background: #f6f4ef; border: 1px solid var(--line); padding: 2px 9px; border-radius: 6px; font-size: 12px; }
+    .meta-chip b { color: var(--muted); font-weight: 500; }
+
+    /* ---------- Detail panel ---------- */
+    .panel { padding: 0; display: flex; flex-direction: column; }
+    .panel .empty { padding: 28px 22px; }
+    .pnl-body { padding: 22px 24px 8px; }
+    .pnl-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .pnl-head .left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .pnl-title { font-size: 22px; }
+
+    .block { margin-top: 22px; }
+    .block > h3 { font: 600 14px 'Instrument Sans', sans-serif; margin: 0 0 10px; }
+
+    /* Stage track: the status control */
+    .steps { display: flex; gap: 4px; }
+    .steps button {
+      flex: 1; min-width: 0; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit;
+      color: var(--muted); border-radius: 6px;
+    }
+    .steps button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+    .steps .bar-seg { display: block; height: 6px; border-radius: 99px; background: #e6e2d8; transition: background var(--ease); }
+    .steps button.done .bar-seg, .steps button.on .bar-seg { background: var(--tone, var(--t-neutral)); }
+    .steps button.done .bar-seg { opacity: .45; }
+    .steps .lbl { display: block; font-size: 12px; line-height: 1.3; margin-top: 7px; padding-right: 4px; }
+    .steps button.on { color: var(--ink); font-weight: 600; }
+    .steps button:hover:not(.on) { color: var(--ink); }
+
+    .field-mini label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .field-mini input[type=date], .field-mini textarea {
+      width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font: inherit;
+      background: var(--card); color: var(--ink);
+    }
+    .field-mini input[type=date] { max-width: 200px; height: 40px; }
+    .field-mini textarea { min-height: 84px; resize: vertical; }
+    .field-mini input:focus, .field-mini textarea:focus { outline: none; border-color: var(--teal); }
+
+    /* Sticky save bar: always reachable while reading long posts */
+    .savebar {
+      position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 12px;
+      padding: 12px 24px; margin-top: 18px; background: rgba(255,255,255,.94); backdrop-filter: blur(6px);
+      border-top: 1px solid var(--line);
+    }
+    .savebar .meta { flex: 1; }
+    .savebar .dirty { color: var(--amber); font-weight: 600; }
+
+    /* CRM push row */
+    .push-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fbfaf7; }
+    .push { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+    .push i { width: 8px; height: 8px; border-radius: 99px; background: var(--t-neutral); }
+    .push.pushed i { background: var(--t-good); } .push.pending i { background: #d9a400; } .push.failed i { background: var(--t-bad); }
+    .push-row .sub { font-weight: 400; color: var(--muted); }
+    .push-err { font-size: 13px; color: var(--danger); background: var(--danger-soft); border-radius: 8px; padding: 8px 12px; margin: 8px 0 0; }
+
+    .pnl-acts { margin: 22px 0 0; }
+    .post { margin-top: 4px; }
+
+    /* ---------- Integrations (unchanged behaviour) ---------- */
+    .settings { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 26px 28px; box-shadow: var(--shadow); max-width: 760px; }
+    .settings h2 { margin: 0 0 4px; }
+    .settings .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+    .field { margin-bottom: 20px; }
+    .field > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .field .hint { font-size: 12px; color: #666; margin: 6px 0 0; line-height: 1.5; }
+    .field input[type=text], .field input[type=url] { width: 100%; }
+    .secret-row { display: flex; gap: 8px; align-items: stretch; }
+    .secret-row input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .checks { display: flex; gap: 18px; flex-wrap: wrap; }
+    .checks label { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; cursor: pointer; }
+    .checks input { accent-color: var(--teal); height: auto; box-shadow: none; }
+    .settings-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
+    .status-ok { color: #15803d; font-weight: 600; font-size: 13px; }
+    .status-bad { color: var(--danger); font-weight: 600; font-size: 13px; }
+    .preview-box { background: #f4faf7; border: 1px solid #d3e8e1; border-radius: 10px; padding: 12px 16px; font-size: 13px; margin-top: 10px; }
+
+    @media (max-width: 1000px) { .savebar { position: sticky; bottom: 0; } }
+  </style>
+  <script type="module">
+    import { MODES, MODE_KEYS, getMode } from '/js/pipeline/modes.js';
+
+    document.addEventListener('alpine:init', () => {
+      Alpine.data('pipeline', () => ({
+        MODES, MODE_KEYS,
+
+        view: 'pipeline', mode: '', status: '', pushStatus: '', priority: '',
+        items: [], total: 0, loading: true, error: '', offset: 0, limit: 30,
+
+        sel: null, d: null, dLoading: false, pushing: false,
+        editNotes: '', editFollowUp: '', editStatus: '', editDirty: false,
+        saving: false, toast: '',
+
+        hasConnection: null,
+        form: { url: '', secret: '', auto_push_priorities: [], weekly_cap: 100 },
+        preview: null, connDirty: false, copied: false, testStatus: null, testing: false,
+
+        async init() { await Promise.all([this.load(), this.loadConnection()]); },
+
+        modeConfig() { return this.mode ? getMode(this.mode) : null; },
+
+        // ---------- List ----------
+        setMode(m) { this.mode = m; this.status = ''; this.offset = 0; this.load(); },
+        reload() { this.offset = 0; this.load(); },
+        async load() {
+          this.loading = true; this.error = '';
+          const p = new URLSearchParams({ limit: this.limit, offset: this.offset });
+          if (this.mode) p.set('mode', this.mode);
+          if (this.status) p.set('status', this.status);
+          if (this.pushStatus) p.set('push_status', this.pushStatus);
+          if (this.priority) p.set('priority', this.priority);
+          try {
+            const r = await api('/api/opportunities?' + p);
+            this.items = r.items; this.total = r.total;
+          } catch (e) { this.error = e.message; }
+          this.loading = false;
+        },
+
+        // ---------- Detail ----------
+        async pick(o) {
+          this.sel = o.id; this.d = null; this.dLoading = true; this.error = '';
+          this.toast = ''; this.editDirty = false;
+          try {
+            const r = await api('/api/opportunities/' + o.id);
+            if (this.sel === o.id) {
+              this.d = r;
+              this.editNotes = r.notes || '';
+              this.editFollowUp = r.follow_up_at ? r.follow_up_at.slice(0, 10) : '';
+              this.editStatus = r.status;
+            }
+          } catch (e) { this.error = e.message; }
+          this.dLoading = false;
+        },
+        close() { this.sel = null; this.d = null; },
+
+        async saveDetail() {
+          if (!this.d) return;
+          this.saving = true; this.error = ''; this.toast = '';
+          try {
+            const body = { status: this.editStatus, notes: this.editNotes || null, follow_up_at: this.editFollowUp || null };
+            const r = await api('/api/opportunities/' + this.d.id, { method: 'PATCH', body });
+            Object.assign(this.d, r.opportunity);
+            this.toast = 'Saved.';
+            setTimeout(() => { this.toast = ''; }, 2200);
+            this.editDirty = false;
+            await this.load();
+          } catch (e) { this.error = e.message; } finally { this.saving = false; }
+        },
+        markDirty() { this.editDirty = true; },
+
+        async push() {
+          if (!this.sel) return;
+          this.pushing = true; this.error = '';
+          try {
+            await api('/api/opportunities/' + this.sel + '/push', { method: 'POST' });
+            await Promise.all([this.pick({ id: this.sel }), this.load()]);
+          } catch (e) { this.error = e.message; } finally { this.pushing = false; }
+        },
+
+        // ---------- Helpers ----------
+        pushLabel(s) { return { pushed: 'Pushed to CRM', pending: 'Push pending', failed: 'Push failed', skipped: 'Not pushed' }[s] || s || ''; },
+        modeLabel(m) { return getMode(m)?.label || m || ''; },
+        statusChip(modeKey, value) {
+          const s = getMode(modeKey)?.statuses.find((x) => x.value === value);
+          return s || { value, label: value, tone: 'neutral' };
+        },
+        // Stage position, used by the progress bar on each card and the track in the panel
+        stageIndex(modeKey, value) { return (getMode(modeKey)?.statuses || []).findIndex((x) => x.value === value); },
+        stageCount(modeKey) { return (getMode(modeKey)?.statuses || []).length; },
+        metaChips(item) {
+          if (!item?.metadata) return [];
+          const m = getMode(item.mode);
+          if (!m) return [];
+          return m.metaFields
+            .map((f) => ({ label: f.label, value: item.metadata?.[f.key] }))
+            .filter((x) => x.value !== null && x.value !== undefined && x.value !== '');
+        },
+        fmtFollow(iso) {
+          if (!iso) return '';
+          const d = new Date(iso);
+          const days = Math.round((d - new Date()) / 86400000);
+          if (days < 0) return 'Overdue by ' + Math.abs(days) + 'd';
+          if (days === 0) return 'Due today';
+          if (days === 1) return 'Due tomorrow';
+          if (days < 7) return 'Due in ' + days + 'd';
+          return 'Due ' + d.toLocaleDateString();
+        },
+        isOverdue(iso) { return !!iso && new Date(iso) < new Date(new Date().toDateString()); },
+
+        // ---------- CRM connection ----------
+        async loadConnection() {
+          try {
+            const r = await api('/api/crm/connection');
+            this.hasConnection = !!r.connection;
+            this.preview = r.preview || null;
+            if (r.connection) {
+              this.form.url = r.connection.url || '';
+              this.form.secret = r.connection.secret || '';
+              this.form.auto_push_priorities = r.connection.auto_push_priorities || [];
+              this.form.weekly_cap = r.connection.weekly_cap ?? 100;
+            }
+            this.connDirty = false;
+          } catch (e) { this.error = e.message; }
+        },
+        async saveConnection() {
+          this.saving = true; this.error = ''; this.toast = '';
+          try {
+            const body = { url: this.form.url.trim(), auto_push_priorities: this.form.auto_push_priorities, weekly_cap: this.form.weekly_cap };
+            const r = await api('/api/crm/connection', { method: 'PATCH', body });
+            this.form.secret = r.connection.secret;
+            this.hasConnection = true; this.connDirty = false;
+            this.toast = 'Saved.';
+            setTimeout(() => { this.toast = ''; }, 2200);
+            await this.loadConnection();
+          } catch (e) { this.error = e.message; } finally { this.saving = false; }
+        },
+        async testConnection() {
+          this.testing = true; this.testStatus = null;
+          try {
+            const r = await api('/api/crm/connection/test', { method: 'POST' });
+            this.testStatus = { ok: true, status: r.status };
+          } catch (e) { this.testStatus = { ok: false, error: e.message }; } finally { this.testing = false; }
+        },
+        async regenerate() {
+          if (!confirm('Generate a new signing secret? The current one will stop working.')) return;
+          try {
+            const r = await api('/api/crm/connection', { method: 'PATCH', body: { regenerate_secret: true } });
+            this.form.secret = r.connection.secret;
+            this.toast = 'New secret generated.';
+            setTimeout(() => { this.toast = ''; }, 2200);
+          } catch (e) { this.error = e.message; }
+        },
+        async copySecret() {
+          try {
+            await navigator.clipboard.writeText(this.form.secret);
+            this.copied = true;
+            setTimeout(() => { this.copied = false; }, 1800);
+          } catch { this.error = 'Could not copy to clipboard'; }
+        },
+      }));
+    });
+  </script>
+  <script src="/js/icons.js"></script>
+  <script src="/js/shell.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body data-tab="opportunities">
+  <main class="page wide" x-data="pipeline" x-init="init()" @keydown.escape.window="close()">
+
+    <div class="head-row">
+      <div>
+        <div class="eyebrow">Conversations you've decided to act on</div>
+        <h1>Pipeline</h1>
+      </div>
+      <button type="button" class="btn" x-show="view === 'integrations'" @click="view = 'pipeline'">Back to pipeline</button>
+      <button type="button" class="btn" x-show="view === 'pipeline'" @click="view = 'integrations'; loadConnection()">CRM integration</button>
+    </div>
+
+    <p class="err" x-show="error" x-text="error"></p>
+    <p class="toast" x-show="toast" x-text="toast"></p>
+
+    <!-- ============ PIPELINE VIEW ============ -->
+    <div x-show="view === 'pipeline'">
+      <div class="mode-tabs" role="tablist" aria-label="Mode">
+        <button type="button" role="tab" :aria-selected="mode === ''" :class="{ on: mode === '' }" @click="setMode('')">All</button>
+        <template x-for="k in MODE_KEYS" :key="k">
+          <button type="button" role="tab" :aria-selected="mode === k" :class="{ on: mode === k }" @click="setMode(k)">
+            <span class="dot" :class="k"></span><span x-text="MODES[k].label"></span>
+          </button>
+        </template>
+      </div>
+
+      <div class="toolbar">
+        <p class="mode-tagline" x-text="mode ? MODES[mode].tagline : 'Everything you\'ve marked for action, across every mode.'"></p>
+        <div class="filters">
+          <template x-if="mode">
+            <select aria-label="Status" x-model="status" @change="reload()">
+              <option value="">All statuses</option>
+              <template x-for="s in MODES[mode].statuses" :key="s.value">
+                <option :value="s.value" x-text="s.label"></option>
+              </template>
+            </select>
+          </template>
+          <select aria-label="CRM push" x-model="pushStatus" @change="reload()">
+            <option value="">Any push status</option>
+            <option value="pushed">Pushed</option>
+            <option value="skipped">Not pushed</option>
+            <option value="failed">Failed</option>
+          </select>
+          <select aria-label="Priority" x-model="priority" @change="reload()">
+            <option value="">Any priority</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="soon" x-show="!loading && !error && total === 0">
+        <span x-show="!mode">Nothing in the pipeline yet. Open a conversation and choose <b>Create opportunity</b>.</span>
+        <span x-show="mode" x-text="'No ' + (mode ? MODES[mode].label.toLowerCase() : '') + ' items match these filters.'"></span>
+      </div>
+
+      <div class="split" x-show="items.length > 0">
+        <section>
+          <div class="list">
+            <template x-for="o in items" :key="o.id">
+              <article class="row pick row-pipe" :class="{ sel: sel === o.id }"
+                       role="button" tabindex="0" :aria-pressed="sel === o.id"
+                       @click="pick(o)" @keydown.enter.prevent="pick(o)" @keydown.space.prevent="pick(o)">
+                <div class="src" x-html="srcIcon(o.source)"></div>
+                <div>
+                  <div class="row-top">
+                    <span class="mode-chip" x-show="!mode"><span class="dot" :class="o.mode"></span><span x-text="modeLabel(o.mode)"></span></span>
+                    <span class="grow"></span>
+                    <span class="st" :class="'tone-' + statusChip(o.mode, o.status).tone" x-text="statusChip(o.mode, o.status).label"></span>
+                  </div>
+                  <h3 class="hl" x-text="o.title || o.snippet || 'Untitled'"></h3>
+                  <div class="row-meta">
+                    <span x-text="o.monitor_name"></span>
+                    <span>Matched <b x-text="o.matched_term"></b></span>
+                    <span x-text="fmtWhen(o)"></span>
+                  </div>
+                  <div class="meta-chips" x-show="metaChips(o).length > 0">
+                    <template x-for="c in metaChips(o)" :key="c.label">
+                      <span class="meta-chip"><b x-text="c.label + ':'"></b> <span x-text="c.value"></span></span>
+                    </template>
+                  </div>
+                  <div class="row-foot">
+                    <div class="stagebar" :class="'tone-' + statusChip(o.mode, o.status).tone" aria-hidden="true">
+                      <template x-for="i in stageCount(o.mode)" :key="i">
+                        <i :class="{ fill: i - 1 <= stageIndex(o.mode, o.status) }"></i>
+                      </template>
+                    </div>
+                    <span class="pipe-follow" :class="{ overdue: isOverdue(o.follow_up_at) }" x-show="o.follow_up_at" x-text="fmtFollow(o.follow_up_at)"></span>
+                    <span class="prio" :class="o.priority" x-show="o.priority"><i></i><span x-text="o.priority"></span></span>
+                  </div>
+                </div>
+              </article>
+            </template>
+          </div>
+          <div class="pager" x-show="total > 0">
+            <button class="btn" :disabled="offset === 0" @click="offset = Math.max(0, offset - limit); load()">Previous</button>
+            <span x-text="(offset + 1) + '–' + Math.min(offset + limit, total) + ' of ' + total"></span>
+            <button class="btn" :disabled="offset + limit >= total" @click="offset += limit; load()">Next</button>
+          </div>
+        </section>
+
+        <aside class="panel" :class="{ open: sel }" aria-label="Pipeline item details">
+          <p class="empty" x-show="!sel">Select an item to see its details and update its stage.</p>
+          <p class="empty" x-show="sel && dLoading">Loading…</p>
+
+          <template x-if="sel && d && !dLoading">
+            <div style="display:flex;flex-direction:column;min-height:0">
+              <div class="pnl-body">
+                <div class="pnl-head">
+                  <div class="left">
+                    <span class="src" x-html="srcIcon(d.source, true)"></span>
+                    <span class="mode-chip"><span class="dot" :class="d.mode"></span><span x-text="modeLabel(d.mode)"></span></span>
+                  </div>
+                  <button class="iconbtn" @click="close()" aria-label="Close details" title="Close">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                  </button>
+                </div>
+                <h3 class="pnl-title" x-text="d.title || d.mention_title || 'Opportunity'"></h3>
+                <p class="meta" x-text="fmtWhen(d) + (d.author ? ' by ' + d.author : '')"></p>
+
+                <!-- Stage track -->
+                <div class="block">
+                  <h3>Stage: <span x-text="statusChip(d.mode, editStatus).label"></span></h3>
+                  <div class="steps" role="group" aria-label="Stage">
+                    <template x-for="(s, i) in (MODES[d.mode]?.statuses || [])" :key="s.value">
+                      <button type="button"
+                              :class="'tone-' + s.tone + (editStatus === s.value ? ' on' : '') + (i < stageIndex(d.mode, editStatus) ? ' done' : '')"
+                              :aria-pressed="editStatus === s.value"
+                              @click="editStatus = s.value; markDirty()">
+                        <span class="bar-seg"></span>
+                        <span class="lbl" x-text="s.label"></span>
+                      </button>
+                    </template>
+                  </div>
+                </div>
+
+                <div class="block field-mini">
+                  <label for="p-notes">Notes</label>
+                  <textarea id="p-notes" x-model="editNotes" @input="markDirty()" placeholder="What happened? What's next?"></textarea>
+                </div>
+                <div class="block field-mini">
+                  <label for="p-follow">Follow-up date</label>
+                  <input id="p-follow" type="date" x-model="editFollowUp" @change="markDirty()">
+                </div>
+
+                <!-- CRM push -->
+                <div class="block">
+                  <h3>CRM</h3>
+                  <div class="push-row">
+                    <span class="push" :class="d.push_status"><i></i><span x-text="pushLabel(d.push_status)"></span></span>
+                    <button class="btn" x-show="d.push_status === 'skipped' || d.push_status === 'failed'" @click="push()" :disabled="pushing"
+                            x-text="pushing ? 'Pushing…' : (d.push_status === 'failed' ? 'Retry push' : 'Push to CRM')"></button>
+                  </div>
+                  <p class="push-err" x-show="d.push_status === 'failed' && d.last_push_error" x-text="d.last_push_error"></p>
+                </div>
+
+                <!-- AI breakdown -->
+                <section class="ai" x-show="d.priority">
+                  <div class="ai-head">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3l1.9 5.6L17.5 10.5l-5.6 1.9L10 18l-1.9-5.6L2.5 10.5l5.6-1.9z"/><path d="M18.5 3l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+                    <span>AI breakdown</span>
+                  </div>
+                  <div class="ai-badges">
+                    <span class="ai-intent" x-text="d.intent"></span>
+                    <span class="ai-prio" :class="d.priority"><i></i><span x-text="d.priority + ' priority'"></span></span>
+                  </div>
+                  <p class="ai-why" x-text="d.reason || 'No reason given.'"></p>
+                  <dl class="ai-facts">
+                    <dt>Place</dt><dd x-text="d.location || 'None mentioned'"></dd>
+                    <dt>Language</dt><dd x-text="d.language || 'Not detected'"></dd>
+                  </dl>
+                </section>
+
+                <div class="block" x-show="d.metadata && Object.keys(d.metadata).length">
+                  <h3>Signals</h3>
+                  <div class="meta-chips" style="margin-top:0">
+                    <template x-for="(v, k) in (d.metadata || {})" :key="k">
+                      <span class="meta-chip" x-show="v !== null && v !== ''">
+                        <b x-text="k.replace(/_/g,' ') + ':'"></b> <span x-text="v"></span>
+                      </span>
+                    </template>
+                  </div>
+                </div>
+
+                <div class="block">
+                  <h3>The post</h3>
+                  <div class="post" x-text="d.text || d.mention_title || ''"></div>
+                </div>
+                <div class="pnl-acts">
+                  <a class="btn" :href="safeUrl(d.url)" target="_blank" rel="noopener noreferrer">Open original</a>
+                </div>
+              </div>
+
+              <div class="savebar">
+                <span class="meta" :class="{ dirty: editDirty }" x-text="editDirty ? 'Unsaved changes' : 'All changes saved'"></span>
+                <button class="btn solid" @click="saveDetail()" :disabled="saving || !editDirty" x-text="saving ? 'Saving…' : 'Save changes'"></button>
+              </div>
+            </div>
+          </template>
+        </aside>
+      </div>
+    </div>
+
+    <!-- ============ INTEGRATIONS VIEW ============ -->
+    <div x-show="view === 'integrations'">
+      <div class="settings">
+        <h2>CRM connection</h2>
+        <p class="sub">
+          Optional. Point Listener at a webhook URL from Make, Zapier, or your own
+          endpoint. Every push sends a signed JSON payload. You don't need this to use the Pipeline.
+        </p>
+
+        <div class="field">
+          <label for="url">Webhook URL</label>
+          <input id="url" type="url" x-model="form.url" placeholder="https://hook.eu2.make.com/xxxxxxxxxxxxxxxx" @input="connDirty = true">
+          <p class="hint">In Make, add a <b>Webhooks → Custom webhook</b> module, click <b>Add</b>, and paste the URL it generates here.</p>
+        </div>
+
+        <div class="field">
+          <label>Signing secret</label>
+          <div class="secret-row">
+            <input type="text" :value="form.secret || '(not yet generated — save first)'" readonly>
+            <button type="button" class="btn" @click="copySecret()" :disabled="!form.secret"><span x-text="copied ? 'Copied' : 'Copy'"></span></button>
+            <button type="button" class="btn" @click="regenerate()" :disabled="!hasConnection">Regenerate</button>
+          </div>
+          <p class="hint">Every request includes an <code>X-Listener-Signature</code> header. Verify it on your endpoint to confirm the request came from Listener.</p>
+        </div>
+
+        <div class="field">
+          <label>Auto-push priorities</label>
+          <div class="checks">
+            <label><input type="checkbox" value="high" x-model="form.auto_push_priorities" @change="connDirty = true"> High</label>
+            <label><input type="checkbox" value="medium" x-model="form.auto_push_priorities" @change="connDirty = true"> Medium</label>
+            <label><input type="checkbox" value="low" x-model="form.auto_push_priorities" @change="connDirty = true"> Low</label>
+          </div>
+          <p class="hint">Only these priorities are pushed automatically. Everything else waits for a manual push.</p>
+          <div class="preview-box" x-show="preview && (form.auto_push_priorities || []).length">
+            The last 30 days would have pushed <b x-text="preview.total"></b> lead<span x-show="preview.total !== 1">s</span>.
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="cap">Weekly cap</label>
+          <input id="cap" type="text" inputmode="numeric" x-model.number="form.weekly_cap" style="max-width:120px" @input="connDirty = true">
+        </div>
+
+        <div class="settings-actions">
+          <button class="btn solid" @click="saveConnection()" :disabled="saving || !connDirty" x-text="saving ? 'Saving…' : 'Save changes'"></button>
+          <button class="btn" @click="testConnection()" :disabled="testing || !hasConnection" x-text="testing ? 'Sending…' : 'Send test event'"></button>
+          <span class="status-ok" x-show="testStatus?.ok" x-text="'Test succeeded (' + (testStatus?.status || '') + ')'"></span>
+          <span class="status-bad" x-show="testStatus && !testStatus.ok" x-text="'Test failed: ' + (testStatus?.error || 'unknown')"></span>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

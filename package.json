@@ -15,11 +15,28 @@
     "stats": "node src/cli.js stats",
     "skip-pending": "node src/cli.js skip-pending",
     "once": "node src/index.js --once",
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "nairaland": "node src/sources/nairaland.js",
+    "test:nairaland": "node src/nairaland-test.mjs",
+    "api": "node src/server.js",
+    "user:create": "node scripts/create-user.js",
+    "test:signals": "node scripts/signal-test.js",
+    "signals": "node src/signals/worker.js",
+    "dev": "concurrently -n signals,scraper,naira -c magenta,blue,green \"npm:signals\" \"npm:start\" \"npm:nairaland\""
   },
   "dependencies": {
     "@the-convocation/twitter-scraper": "^0.22.3",
+    "apify-client": "^2.25.0",
+    "bcryptjs": "^3.0.3",
+    "connect-pg-simple": "^10.0.0",
     "dotenv": "^16.4.5",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.1",
+    "express-session": "^1.19.0",
     "pg": "^8.11.3"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.6",
+    "simple-icons": "^16.34.0"
   }
 }

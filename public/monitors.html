@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monitors · Listener</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <style>
+    :root { --m-demand: #178a4a; --m-research: #2f6fdb; --m-policy: #6d4bc4; --m-brand: #c0306f; }
+    .dot { width: 8px; height: 8px; padding: 0; border-radius: 99px; background: #9aa5a2; flex: none; display: inline-block; }
+    .dot.demand { background: var(--m-demand); } .dot.research { background: var(--m-research); }
+    .dot.policy { background: var(--m-policy); } .dot.brand { background: var(--m-brand); }
+
+    .head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .head-row h1 { margin: 0; }
+    .head-sub { color: var(--muted); margin: 6px 0 0; max-width: 56ch; }
+
+    /* ---------- Monitor list ---------- */
+    .mon { display: grid; grid-template-columns: 1fr auto; gap: 18px; padding: 20px 24px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+    .mon.off .mon-main { opacity: .6; }
+    .mon-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+    .mon-title h3 { margin: 0; font: 600 17px 'Instrument Sans', sans-serif; }
+    .mode-tag { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; }
+    .mon .goal { margin: 0 0 12px; color: #49554f; max-width: 70ch; font-size: 14.5px; }
+    .mon .chips { margin: 0 0 12px; }
+    .mon-where { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .mon-where .srcs { display: inline-flex; gap: 4px; }
+    .mon-where .srcs .srcicon { width: 26px; height: 26px; }
+    .mon-where .srcs svg { width: 14px; height: 14px; }
+    .mon-side { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+
+    .switch { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+    .switch .tr { width: 36px; height: 20px; border-radius: 99px; background: #d5d2c8; position: relative; transition: background var(--ease); }
+    .switch .tr::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 99px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform var(--ease); }
+    .switch[aria-checked=true] { color: var(--teal); }
+    .switch[aria-checked=true] .tr { background: var(--teal); }
+    .switch[aria-checked=true] .tr::after { transform: translateX(16px); }
+    .switch:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; border-radius: 99px; }
+    .legend-note { font-size: 13px; color: var(--muted); margin-top: 16px; }
+    .empty-state { text-align: center; padding: 48px 24px; background: var(--card); border: 1px dashed #cfd8d5; border-radius: 16px; color: var(--muted); }
+    .empty-state h2 { margin: 0 0 6px; color: var(--ink); }
+    .empty-state .btn { margin-top: 14px; }
+
+    /* ---------- Setup ---------- */
+    .setup { display: grid; gap: 20px; align-items: start; }
+    @media (min-width: 981px) { .setup { grid-template-columns: minmax(0, 1fr) 340px; } .aside { position: sticky; top: 84px; } }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+    .form { padding: 6px 28px 0; }
+    .sec { padding: 24px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 30px 1fr; gap: 0 14px; }
+    .sec:last-of-type { border-bottom: 0; }
+    .sec .no { width: 26px; height: 26px; border-radius: 99px; background: var(--teal-soft); color: var(--teal); font-weight: 600; font-size: 13px; display: grid; place-items: center; margin-top: 1px; transition: background var(--ease), color var(--ease); }
+    .sec.done .no { background: var(--teal); color: #fff; }
+    .sec h2 { font: 500 19px 'Fraunces', serif; margin: 0 0 4px; }
+    .sec .sub { color: var(--muted); font-size: 14px; margin: 0 0 16px; max-width: 58ch; }
+    .sec-body { grid-column: 2; }
+
+    .modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 640px) { .modes { grid-template-columns: repeat(4, 1fr); } }
+    .mode-card { text-align: left; font: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: border-color var(--ease), background var(--ease); }
+    .mode-card:hover { border-color: #cfd8d5; }
+    .mode-card.on { border-color: var(--teal); background: #f3f9f7; box-shadow: 0 0 0 1px var(--teal); }
+    .mode-card:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .mode-card b { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 4px; }
+    .mode-card span { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+
+    .lbl { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+    .lbl small { font-weight: 400; color: var(--muted); }
+    .in, .ta { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font: inherit; background: var(--card); color: var(--ink); height: auto; box-shadow: none; }
+    .in:focus, .ta:focus { outline: none; border-color: var(--teal); }
+    .ta { min-height: 92px; resize: vertical; line-height: 1.5; }
+    .gap { margin-top: 16px; }
+    .ideas { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .ideas p { margin: 0; font-size: 12.5px; color: var(--muted); }
+    .idea { text-align: left; background: #f6f4ef; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 13px; color: #3b4744; cursor: pointer; line-height: 1.45; }
+    .idea:hover { border-color: var(--teal); background: #f3f9f7; }
+    .idea:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+    .chip-input { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; min-height: 44px; background: var(--card); cursor: text; }
+    .chip-input:focus-within { border-color: var(--teal); }
+    .chip-input input { border: 0; outline: 0; padding: 4px 2px; flex: 1 1 160px; min-width: 120px; background: transparent; font: inherit; height: auto; box-shadow: none; }
+    .chip-input .chip { display: inline-flex; align-items: center; gap: 6px; }
+    .chip-input .x { background: none; border: 0; padding: 0 2px; cursor: pointer; color: inherit; opacity: .6; font-size: 14px; line-height: 1; }
+    .chip-input .x:hover { opacity: 1; }
+    .kind { margin-top: 18px; }
+    .kind:first-child { margin-top: 0; }
+    .kind .why { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
+    .err-inline { color: var(--danger); font-size: 12.5px; margin: 6px 0 0; }
+
+    .tiles { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tile { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font: inherit; font-size: 14px; cursor: pointer; transition: border-color var(--ease), background var(--ease); }
+    .tile:hover { border-color: #cfd8d5; }
+    .tile[aria-pressed=true] { border-color: var(--teal); background: #f3f9f7; font-weight: 600; }
+    .tile .srcicon { width: 28px; height: 28px; }
+    .tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+    .check input { accent-color: var(--teal); height: auto; box-shadow: none; }
+    .geo { display: grid; grid-template-columns: 1fr; gap: 14px 24px; }
+    @media (min-width: 640px) { .geo { grid-template-columns: 1fr 1fr; align-items: end; } }
+
+    .foot { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 14px 28px; background: rgba(255,255,255,.95); backdrop-filter: blur(6px); border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; }
+    .foot .msg { flex: 1; font-size: 13px; color: var(--danger); font-weight: 600; }
+
+    /* ---------- Live preview ---------- */
+    .aside { display: flex; flex-direction: column; gap: 16px; }
+    .pv { padding: 20px 22px; }
+    .pv h3 { font: 500 17px 'Fraunces', serif; margin: 0 0 4px; }
+    .pv .sub { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+    .pv-src { padding: 12px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
+    .pv-src .h { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+    .pv-src .h .srcicon { width: 24px; height: 24px; }
+    .pv-src .h .srcicon svg { width: 13px; height: 13px; }
+    .pv-src p { margin: 0; color: #49554f; word-break: break-word; }
+    .todo { list-style: none; margin: 0; padding: 0; }
+    .todo li { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; color: var(--muted); }
+    .todo li i { width: 18px; height: 18px; border-radius: 99px; border: 1.5px solid #cfd8d5; display: grid; place-items: center; flex: none; font-style: normal; font-size: 11px; color: #fff; }
+    .todo li.ok { color: var(--ink); }
+    .todo li.ok i { background: var(--teal); border-color: var(--teal); }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+
+  <script type="module">
+    import { validateTerm, MAX_TERM_WORDS, MONITOR_SOURCES } from '/js/validation/terms.js';
+
+    const KINDS = ['topic', 'context', 'exclude'];
+    const MODES = ['demand', 'research', 'policy', 'brand'];
+
+    document.addEventListener('alpine:init', () => {
+      Alpine.data('monitors', () => ({
+        items: [], loading: true, error: '', editing: false, saving: false, draft: null,
+        inputs: { topic: '', context: '', exclude: '' },
+        termErrors: { topic: '', context: '', exclude: '' },
+        KINDS, MODES, MAX_TERM_WORDS, MONITOR_SOURCES,
+
+        async init() { await this.reload(); },
+
+        async reload() {
+          this.loading = true; this.error = '';
+          try { const r = await api('/api/monitors'); this.items = r.monitors || []; }
+          catch (e) { this.error = e.message; }
+          finally { this.loading = false; }
+        },
+
+        blank() {
+          return {
+            id: null, name: '', goal: '', geography: 'Nigeria', include_unknown_location: true,
+            sources: [...MONITOR_SOURCES], active: true, mode: 'demand',
+            terms: { topic: [], context: [], exclude: [] },
+          };
+        },
+        clearInputs() {
+          this.inputs = { topic: '', context: '', exclude: '' };
+          this.termErrors = { topic: '', context: '', exclude: '' };
+        },
+        add() {
+          this.draft = this.blank(); this.clearInputs(); this.editing = true; this.error = '';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        edit(m) {
+          const terms = { topic: [], context: [], exclude: [] };
+          for (const t of m.terms || []) if (terms[t.kind]) terms[t.kind].push(t.value);
+          this.draft = {
+            id: m.id, name: m.name || '', goal: m.goal || '', geography: m.geography || 'Nigeria',
+            include_unknown_location: m.include_unknown_location !== false,
+            sources: [...(m.sources || [])], active: m.active !== false, mode: m.mode || 'demand', terms,
+          };
+          this.clearInputs(); this.editing = true; this.error = '';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        cancel() { this.editing = false; this.draft = null; this.error = ''; },
+
+        modeLabel(m) { return { demand: 'Demand', research: 'Research', policy: 'Policy', brand: 'Brand' }[m] || m; },
+        modeShort(m) {
+          return {
+            demand: 'People asking for something you sell.',
+            research: 'Needs and frustrations in their own words.',
+            policy: 'Public talk about an issue or public figure.',
+            brand: 'Mentions of you and competitors, and the attitude behind them.',
+          }[m] || '';
+        },
+        modeHint() {
+          return {
+            demand: 'Find people asking for a product or service you sell.',
+            research: 'Understand needs, wants and frustrations in the author’s own words.',
+            policy: 'Track public discussion of an issue, policy or public figure.',
+            brand: 'Track mentions of your brand and competitors, and the attitude behind them.',
+          }[this.draft?.mode] || '';
+        },
+        goalIdeas() {
+          return {
+            demand: ['Find independent clinics asking for booking tools; hiring posts are lower priority.', 'Track product sellers mentioning stockouts; complaints and supplier questions matter most.'],
+            research: ['Understand why small businesses complain about unreliable power. Pricing and support complaints matter most.', 'Find how users describe problems with mobile data bundles.'],
+            policy: ['Track reaction to the new electricity tariff. Critical and questioning posts are higher priority.', 'Monitor discussion of healthcare funding in the 2026 budget.'],
+            brand: ['Track mentions of our brand and two named competitors. Complaints and comparisons are more useful than generic mentions.'],
+          }[this.draft?.mode] || [];
+        },
+        useIdea(t) { this.draft.goal = t; },
+        kindLabel(k) { return { topic: 'Topics', context: 'Must also mention', exclude: 'Leave out' }[k]; },
+        kindWhy(k) {
+          return {
+            topic: 'A post matches if it mentions any of these. Add each phrase separately.',
+            context: 'Optional. Only keep posts that also include one of these words.',
+            exclude: 'Optional. Skip posts that contain any of these words.',
+          }[k];
+        },
+        kindPlaceholder(k) {
+          return { topic: 'Type a topic and press Enter', context: 'Add a word and press Enter', exclude: 'Add a word to skip and press Enter' }[k];
+        },
+
+        addTerm(kind) {
+          const raw = (this.inputs[kind] || '').trim();
+          if (!raw) return;
+          const r = validateTerm(raw);
+          if (!r.ok) { this.termErrors[kind] = r.error; return; }
+          this.termErrors[kind] = '';
+          if (!this.draft.terms[kind].includes(r.normalized)) this.draft.terms[kind].push(r.normalized);
+          this.inputs[kind] = '';
+        },
+        removeTerm(kind, i) { this.draft.terms[kind].splice(i, 1); },
+        onChipKey(kind, ev) {
+          if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); this.addTerm(kind); }
+          else if (ev.key === 'Backspace' && !this.inputs[kind] && this.draft.terms[kind].length) { this.draft.terms[kind].pop(); }
+          else if (this.termErrors[kind]) { this.termErrors[kind] = ''; }
+        },
+        toggleSource(s) {
+          const i = this.draft.sources.indexOf(s);
+          if (i >= 0) this.draft.sources.splice(i, 1); else this.draft.sources.push(s);
+        },
+
+        // Progress for the setup checklist
+        checks() {
+          const d = this.draft;
+          return [
+            { label: 'Choose a purpose', ok: !!d.mode },
+            { label: 'Name the monitor', ok: !!d.name.trim() },
+            { label: 'Add at least one topic', ok: d.terms.topic.length > 0 || !!this.inputs.topic.trim() },
+            { label: 'Pick at least one source', ok: d.sources.length > 0 },
+          ];
+        },
+
+        async save() {
+          this.error = '';
+          for (const k of KINDS) {
+            if ((this.inputs[k] || '').trim()) this.addTerm(k);
+            if (this.termErrors[k]) return;
+          }
+          const d = this.draft;
+          if (!d.name.trim()) { this.error = 'Give the monitor a name.'; return; }
+          if (d.terms.topic.length === 0) { this.error = 'Add at least one topic.'; return; }
+          if (d.sources.length === 0) { this.error = 'Pick at least one source.'; return; }
+          const body = {
+            name: d.name.trim(), goal: d.goal.trim() || null, geography: d.geography.trim() || 'Nigeria',
+            include_unknown_location: !!d.include_unknown_location, sources: d.sources,
+            active: !!d.active, mode: d.mode, terms: d.terms,
+          };
+          this.saving = true;
+          try {
+            if (d.id) await api('/api/monitors/' + d.id, { method: 'PATCH', body });
+            else await api('/api/monitors', { method: 'POST', body });
+            this.editing = false; this.draft = null;
+            await this.reload();
+          } catch (e) { this.error = e.message; }
+          finally { this.saving = false; }
+        },
+
+        async toggleActive(m) {
+          this.error = '';
+          try {
+            await api('/api/monitors/' + m.id, { method: 'PATCH', body: { active: !m.active } });
+            m.active = !m.active;
+          } catch (e) { this.error = e.message; }
+        },
+
+        howFor(source) {
+          const d = this.draft;
+          if (!d) return '';
+          const topics = d.terms.topic, ctx = d.terms.context, exc = d.terms.exclude;
+          if (topics.length === 0) return 'Add a topic to see how this source will be searched.';
+          const topicStr = topics.join(' OR ');
+          const ctxStr = ctx.length ? ` AND (${ctx.join(' OR ')})` : '';
+          const excStr = exc.length ? ` · excluding ${exc.join(', ')}` : '';
+          switch (source) {
+            case 'x': return `Boolean query: (${topicStr})${ctxStr} in ${d.geography}${excStr}.`;
+            case 'facebook': return `Each topic searched as posts in ${d.geography}${excStr}.`;
+            case 'tiktok': return `Each topic searched as videos in ${d.geography}${excStr}.`;
+            case 'nairaland': return `Forum titles containing (${topicStr})${ctxStr}${excStr}.`;
+            default: return '';
+          }
+        },
+      }));
+    });
+  </script>
+  <script src="/js/icons.js"></script>
+  <script src="/js/shell.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body data-tab="monitors">
+  <main class="page" x-data="monitors" x-init="init()">
+
+    <div class="head-row">
+      <div>
+        <div class="eyebrow">What your team listens for</div>
+        <h1>Monitors</h1>
+        <p class="head-sub">Each monitor has a purpose. It decides how the AI reads every post.</p>
+      </div>
+      <button class="btn solid" x-show="!editing && items.length > 0" @click="add()">New monitor</button>
+    </div>
+
+    <p class="err" x-show="error && !editing" x-text="error"></p>
+
+    <!-- ============ LIST ============ -->
+    <div x-show="!editing">
+      <div class="empty-state" x-show="!loading && !error && items.length === 0">
+        <h2>No monitors yet</h2>
+        <p style="margin:0">A monitor watches public posts for the topics you choose. Set up your first in about a minute.</p>
+        <button class="btn solid" @click="add()">Create your first monitor</button>
+      </div>
+
+      <div class="list">
+        <template x-for="m in items" :key="m.id">
+          <article class="mon" :class="{ off: !m.active }">
+            <div class="mon-main">
+              <div class="mon-title">
+                <h3 x-text="m.name"></h3>
+                <span class="mode-tag"><i class="dot" :class="m.mode || 'demand'"></i><span x-text="modeLabel(m.mode || 'demand')"></span></span>
+              </div>
+              <p class="goal" x-show="m.goal" x-text="m.goal"></p>
+              <div class="chips">
+                <template x-for="t in m.terms" :key="t.kind + t.value">
+                  <span class="chip" :class="t.kind" x-text="t.value"></span>
+                </template>
+              </div>
+              <div class="mon-where">
+                <span class="srcs">
+                  <template x-for="s in (m.sources || [])" :key="s"><span x-html="srcIcon(s)"></span></template>
+                </span>
+                <span x-text="m.geography"></span>
+              </div>
+            </div>
+            <div class="mon-side">
+              <button type="button" class="switch" role="switch" :aria-checked="m.active ? 'true' : 'false'"
+                      :aria-label="(m.active ? 'Pause ' : 'Resume ') + m.name" @click="toggleActive(m)">
+                <span x-text="m.active ? 'Active' : 'Paused'"></span><span class="tr"></span>
+              </button>
+              <button class="btn" @click="edit(m)">Edit</button>
+            </div>
+          </article>
+        </template>
+      </div>
+      <p class="legend-note" x-show="items.length > 0">
+        Solid chips are topics, dashed chips are required context words, and red chips are excluded words.
+      </p>
+    </div>
+
+    <!-- ============ SETUP ============ -->
+    <template x-if="editing">
+      <div class="setup">
+        <section class="card">
+          <div class="form">
+
+            <div class="sec done">
+              <div class="no">1</div>
+              <div>
+                <h2>What is this monitor for?</h2>
+                <p class="sub">The purpose decides how the AI reads every post.</p>
+              </div>
+              <div class="sec-body">
+                <div class="modes" role="radiogroup" aria-label="Monitor purpose">
+                  <template x-for="m in MODES" :key="m">
+                    <button type="button" role="radio" class="mode-card" :class="{ on: draft.mode === m }"
+                            :aria-checked="draft.mode === m ? 'true' : 'false'" @click="draft.mode = m">
+                      <b><i class="dot" :class="m"></i><span x-text="modeLabel(m)"></span></b>
+                      <span x-text="modeShort(m)"></span>
+                    </button>
+                  </template>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec" :class="{ done: draft.name.trim() }">
+              <div class="no">2</div>
+              <div>
+                <h2>Describe it</h2>
+                <p class="sub">Give it a name your team will recognise, then say what matters most.</p>
+              </div>
+              <div class="sec-body">
+                <label class="lbl" for="mon-name">Name</label>
+                <input id="mon-name" class="in" type="text" x-model="draft.name" maxlength="80" placeholder="e.g. Solar buyers in Lagos">
+                <label class="lbl gap" for="mon-goal">Goal <small>(optional, but it sharpens the results)</small></label>
+                <textarea id="mon-goal" class="ta" x-model="draft.goal" maxlength="1000" placeholder="What should this monitor find, and what matters most?"></textarea>
+                <div class="ideas" x-show="goalIdeas().length">
+                  <p>Need a starting point? Pick one and edit it.</p>
+                  <template x-for="t in goalIdeas()" :key="t">
+                    <button type="button" class="idea" @click="useIdea(t)" x-text="t"></button>
+                  </template>
+                </div>
+              </div>
+            </div>
+
+            <div class="sec" :class="{ done: draft.terms.topic.length > 0 }">
+              <div class="no">3</div>
+              <div>
+                <h2>Choose your keywords</h2>
+                <p class="sub">Press Enter after each one. Short, specific phrases work best.</p>
+              </div>
+              <div class="sec-body">
+                <template x-for="kind in KINDS" :key="kind">
+                  <div class="kind">
+                    <label class="lbl" x-text="kindLabel(kind)"></label>
+                    <p class="why" x-text="kindWhy(kind)"></p>
+                    <div class="chip-input" @click="$el.querySelector('input').focus()">
+                      <template x-for="(t, i) in draft.terms[kind]" :key="kind + i + t">
+                        <span class="chip" :class="kind">
+                          <span x-text="t"></span>
+                          <button type="button" class="x" @click.stop="removeTerm(kind, i)" :aria-label="'Remove ' + t">×</button>
+                        </span>
+                      </template>
+                      <input type="text" :aria-label="kindLabel(kind)" :placeholder="kindPlaceholder(kind)"
+                             x-model="inputs[kind]" @keydown="onChipKey(kind, $event)" @blur="addTerm(kind)">
+                    </div>
+                    <p class="err-inline" x-show="termErrors[kind]" x-text="termErrors[kind]"></p>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <div class="sec" :class="{ done: draft.sources.length > 0 }">
+              <div class="no">4</div>
+              <div>
+                <h2>Where should it listen?</h2>
+                <p class="sub">Choose the places to search and the area you care about.</p>
+              </div>
+              <div class="sec-body">
+                <div class="tiles">
+                  <template x-for="s in MONITOR_SOURCES" :key="s">
+                    <button type="button" class="tile" :aria-pressed="draft.sources.includes(s) ? 'true' : 'false'" @click="toggleSource(s)">
+                      <span x-html="srcIcon(s)"></span><span x-text="srcName(s)"></span>
+                    </button>
+                  </template>
+                </div>
+                <div class="geo gap" style="margin-top:20px">
+                  <div>
+                    <label class="lbl" for="mon-geo">Geography</label>
+                    <input id="mon-geo" class="in" type="text" x-model="draft.geography" maxlength="80">
+                  </div>
+                  <label class="check"><input type="checkbox" x-model="draft.include_unknown_location"> Include posts with no location</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="foot">
+            <span class="msg" x-text="error"></span>
+            <button class="btn" @click="cancel()" :disabled="saving">Cancel</button>
+            <button class="btn solid" @click="save()" :disabled="saving"
+                    x-text="saving ? 'Saving…' : (draft.id ? 'Save changes' : 'Create monitor')"></button>
+          </div>
+        </section>
+
+        <!-- Live preview -->
+        <aside class="aside" aria-label="Setup summary">
+          <div class="card pv">
+            <h3>Before you save</h3>
+            <p class="sub">This updates as you go.</p>
+            <ul class="todo">
+              <template x-for="c in checks()" :key="c.label">
+                <li :class="{ ok: c.ok }"><i x-text="c.ok ? '✓' : ''"></i><span x-text="c.label"></span></li>
+              </template>
+            </ul>
+          </div>
+          <div class="card pv">
+            <h3>How we’ll search</h3>
+            <p class="sub" x-text="modeHint()"></p>
+            <template x-for="s in draft.sources" :key="s">
+              <div class="pv-src">
+                <div class="h"><span x-html="srcIcon(s)"></span><span x-text="srcName(s)"></span></div>
+                <p x-text="howFor(s)"></p>
+              </div>
+            </template>
+            <p class="sub" x-show="draft.sources.length === 0" style="margin:0">Pick a source to see how it will be searched.</p>
+          </div>
+        </aside>
+      </div>
+    </template>
+  </main>
+</body>
+</html>

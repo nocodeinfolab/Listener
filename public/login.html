@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in</title>
+  <style>
+    :root { --brand: #0f766e; --bg: #f6f8fa; --text: #0f172a; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text);
+           display: grid; place-items: center; min-height: 100vh; margin: 0; }
+    form { background: #fff; padding: 2rem; border-radius: 12px; width: min(360px, 90vw);
+           box-shadow: 0 1px 8px rgba(0,0,0,.08); display: grid; gap: .75rem; }
+    input, button { padding: .65rem; font-size: 1rem; border-radius: 8px; border: 1px solid #cbd5e1; }
+    button { background: var(--brand); color: #fff; border: 0; cursor: pointer; }
+    #err { color: #b91c1c; min-height: 1.2em; margin: 0; }
+    .foot { margin: .25rem 0 0; font-size: .88rem; color: #475569; text-align: center; }
+    .foot a { color: var(--brand); text-decoration: none; }
+    .foot a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <form id="f">
+    <h1>Sign in</h1>
+    <input id="email" type="email" placeholder="Email" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <p id="err"></p>
+    <p class="foot">New here? <a href="/signup.html">Create an account</a></p>
+  </form>
+  <script>
+    document.getElementById('f').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value,
+        }),
+      });
+      if (res.ok) location.href = '/';
+      else err.textContent = (await res.json()).error || 'Sign in failed';
+    });
+  </script>
+</body>
+</html>

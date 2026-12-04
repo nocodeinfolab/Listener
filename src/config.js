@@ -5,6 +5,11 @@ const int = (value, fallback) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
+const float = (value, fallback) => {
+  const n = parseFloat(value ?? '');
+  return Number.isFinite(n) ? n : fallback;
+};
+
 const list = (value, fallback = '') =>
   (value ?? fallback)
     .split(',')
@@ -19,11 +24,16 @@ export const config = {
     provider: (process.env.SEARCH_PROVIDER || 'serper').toLowerCase(),
     country: (process.env.SEARCH_COUNTRY || 'ng').toLowerCase(),
     lookback: (process.env.LOOKBACK || 'week').toLowerCase(),
-    channels: list(process.env.CHANNELS, 'web,facebook').map((s) => s.toLowerCase()),
     resultsPerQuery: int(process.env.RESULTS_PER_QUERY, 10),
   },
 
   pollIntervalMinutes: int(process.env.POLL_INTERVAL_MINUTES, 180),
+  // Cycle-to-cycle jitter as a fraction (0.25 = ±25%). Additive to the base interval.
+  pollIntervalJitter: float(process.env.POLL_INTERVAL_JITTER, 0.25),
+  // On `npm start`, wait a random 0..WAKE_DELAY_MAX_MINUTES before the first cycle.
+  // Avoids the "burst right after boot" fingerprint. Set 0 to disable.
+  wakeDelayMaxMinutes: int(process.env.WAKE_DELAY_MAX_MINUTES, 15),
+
   maxAlertsPerCycle: int(process.env.MAX_ALERTS_PER_CYCLE, 10),
   excludeTerms: list(process.env.EXCLUDE_TERMS).map((s) => s.toLowerCase()),
 };

@@ -9,10 +9,11 @@ const CHANNEL_PREFIX = {
   x: 'site:x.com ',
 };
 
-export function baseQuery(kw) {
+export function baseQuery(kw, channel) {
+  const perChannel = kw.channel_queries?.[channel];
+  if (perChannel && perChannel.trim()) return perChannel.trim();
   if (kw.query && kw.query.trim()) return kw.query.trim();
   const term = kw.term.trim();
-  // Quote multi-word terms so "Cancer Care" matches the phrase, not two stray words.
   return /\s/.test(term) ? `"${term}"` : term;
 }
 
@@ -63,12 +64,14 @@ export function parseDate(value) {
 }
 
 // Run one keyword through one channel and return normalized items.
-export async function searchChannel(kw, channel) {
-  if (!(channel in CHANNEL_PREFIX)) {
+export async function searchChannel(kw, channel, cfg = {}) {
+  const prefix =
+    cfg.site !== undefined ? (cfg.site ? `site:${cfg.site} ` : '') : CHANNEL_PREFIX[channel];
+  if (prefix === undefined) {
     throw new Error(`Unknown channel "${channel}". Use web, facebook or x.`);
   }
   const results = await getProvider().search({
-    query: CHANNEL_PREFIX[channel] + baseQuery(kw),
+    query: prefix + baseQuery(kw, channel),
     country: config.search.country,
     lookback: config.search.lookback,
     num: config.search.resultsPerQuery,

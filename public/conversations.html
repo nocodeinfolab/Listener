@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conversations · Listener</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <style>
+    :root { --amber-ink: #8a5a00; --m-demand: #178a4a; --m-research: #2f6fdb; --m-policy: #6d4bc4; --m-brand: #c0306f; }
+    .dot { width: 8px; height: 8px; padding: 0; border-radius: 99px; background: #9aa5a2; flex: none; display: inline-block; }
+    .dot.demand { background: var(--m-demand); } .dot.research { background: var(--m-research); }
+    .dot.policy { background: var(--m-policy); } .dot.brand { background: var(--m-brand); }
+    .dot.high { background: var(--danger); } .dot.medium { background: #c98a1b; } .dot.low { background: #9aa5a2; }
+
+    /* ---------- Header ---------- */
+    .head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 28px; flex-wrap: wrap; margin-bottom: 24px; }
+    .head-row h1 { margin: 0; }
+    .head-actions { display: flex; align-items: center; gap: 12px 22px; flex-wrap: wrap; }
+
+    /* Priority shortcuts: quiet, count-first */
+    .prio-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .prio-chip {
+      display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line);
+      border-radius: 999px; padding: 6px 14px 6px 12px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer;
+      transition: border-color var(--ease), background var(--ease);
+    }
+    .prio-chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .prio-chip span { color: var(--muted); }
+    .prio-chip:hover:not([disabled]) { border-color: #cfd8d5; background: #f7faf9; }
+    .prio-chip[disabled] { opacity: .45; cursor: default; }
+    .prio-chip.active { border-color: var(--teal); background: var(--teal-soft); }
+    .prio-chip:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+    .bulk { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 1px dashed transparent; }
+    .bulk:hover { color: var(--ink); border-bottom-color: currentColor; }
+    .bulk[disabled] { opacity: .5; cursor: default; }
+    .bulk.confirm { color: var(--danger); font-weight: 600; border-bottom-style: solid; }
+    .bulk-done { font-size: 13px; color: var(--teal); font-weight: 600; margin: 0 0 12px; }
+
+    /* ---------- Status tabs with counts ---------- */
+    .state-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+    .state-tabs::-webkit-scrollbar { display: none; }
+    .state-tabs button {
+      flex: 1 1 0; justify-content: center; min-width: max-content; padding-left: 12px; padding-right: 12px;
+      display: inline-flex; align-items: baseline; gap: 8px; background: none; border: 0; font: inherit; font-weight: 500; color: var(--muted);
+      padding-top: 12px; padding-bottom: 12px; cursor: pointer; white-space: nowrap; box-shadow: inset 0 -2px 0 transparent; transition: color var(--ease), box-shadow var(--ease);
+    }
+    .state-tabs button em { font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .state-tabs button:hover { color: var(--ink); }
+    .state-tabs button.on { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--teal); }
+    .state-tabs button.on em { color: var(--teal); font-weight: 600; }
+    .state-tabs button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+    /* ---------- Filters ---------- */
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0 20px; }
+    .toolbar input[type=search] { flex: 1; min-width: 240px; height: 38px; box-shadow: none; }
+    .toolbar select { height: 38px; font-size: 13px; box-shadow: none; }
+
+    @media (min-width: 1001px) { .split { grid-template-columns: minmax(380px, 1fr) minmax(0, 1.2fr); } }
+
+    /* ---------- Rows ---------- */
+    .split .row { grid-template-columns: 40px 1fr; gap: 14px; padding: 16px 20px 16px 22px; position: relative; overflow: hidden; }
+    .row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; }
+    .row[data-priority=high]::before { background: var(--danger); }
+    .row[data-priority=medium]::before { background: #c98a1b; }
+    .row[data-priority=low]::before { background: #c9d0cd; }
+    .row .hl { font-size: 16px; margin: 0 0 6px; }
+    .row .snip { font-size: 14px; color: #49554f; margin: 0 0 8px; -webkit-line-clamp: 2; }
+    .row-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--muted); }
+    .row-meta b { font-weight: 500; color: var(--ink); }
+    .sig { display: flex; align-items: center; gap: 14px; margin-top: 10px; font-size: 12.5px; }
+    .sig .pill { font-weight: 600; color: var(--teal); }
+    .sig .prio { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-transform: capitalize; }
+    .row.done { opacity: .62; }
+    .row.sel { background: #f3f9f7; }
+    .row.jump-flash::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--teal); pointer-events: none; animation: jumpflash 1.4s ease-out forwards; }
+    @keyframes jumpflash { 0% { opacity: 1; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .row.jump-flash::after { animation: none; opacity: 0; } }
+
+    /* ---------- Detail panel ---------- */
+    .panel { padding: 0; display: flex; flex-direction: column; }
+    .panel .empty { padding: 28px 24px; }
+    .pnl-body { padding: 22px 26px 10px; }
+    .pnl-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .pnl-title { font-size: 23px; }
+    .block { margin-top: 24px; }
+    .block > h3 { font: 600 14px 'Instrument Sans', sans-serif; margin: 0 0 10px; }
+
+    .ai { margin: 22px 0 0; padding: 18px 20px; border-radius: 14px; border: 1px solid #d3e8e1; background: #f7fbf9; }
+    .ai-head { display: flex; align-items: center; gap: 8px; color: var(--teal); font: 600 14px 'Instrument Sans', sans-serif; }
+    .ai-mode { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--ink); }
+    .ai-badges { margin: 14px 0 10px; }
+    .ai-why { font: 500 15px/1.55 'Instrument Sans', sans-serif; margin: 0 0 14px; max-width: 62ch; }
+    .ai-meta { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid #d3e8e1; font-size: 13px; }
+    .ai-meta-row { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; padding: 3px 0; }
+    .ai-meta dt { color: var(--muted); }
+    .ai-meta dd { margin: 0; font-weight: 500; text-transform: capitalize; }
+    .post { max-width: 68ch; }
+    .linkbtn { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--teal); cursor: pointer; }
+    .linkbtn:hover { text-decoration: underline; }
+    .origin { display: inline-flex; margin-top: 18px; }
+
+    /* Action bar */
+    .actbar {
+      position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 12px 26px; margin-top: 18px; background: rgba(255,255,255,.95); backdrop-filter: blur(6px); border-top: 1px solid var(--line);
+    }
+    .actbar .grow { flex: 1; }
+    .actbar .btn.ghost { border-color: transparent; background: none; color: var(--muted); }
+    .actbar .btn.ghost:hover { background: #eef3f1; color: var(--ink); }
+    .in-pipe { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: #15803d; padding: 0 6px; }
+    .in-pipe i { width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
+  </style>
+  <script src="/js/icons.js"></script>
+  <script src="/js/shell.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body data-tab="conversations">
+  <main class="page wide" x-data="conversations()" x-init="init()" @keydown.escape.window="onEscape()">
+
+    <div class="head-row">
+      <div>
+        <div class="eyebrow">Public posts that match your monitors</div>
+        <h1>Conversations</h1>
+      </div>
+      <div class="head-actions">
+        <div class="prio-row" role="group" aria-label="New conversations by priority">
+          <button type="button" class="prio-chip" :class="{ active: priority === 'high' && status === 'new' }"
+                  :disabled="priorityCounts.high === 0" @click="jumpToPriority('high')" title="Show new high-priority conversations">
+            <i class="dot high"></i><b x-text="priorityCounts.high"></b><span>High</span>
+          </button>
+          <button type="button" class="prio-chip" :class="{ active: priority === 'medium' && status === 'new' }"
+                  :disabled="priorityCounts.medium === 0" @click="jumpToPriority('medium')" title="Show new medium-priority conversations">
+            <i class="dot medium"></i><b x-text="priorityCounts.medium"></b><span>Medium</span>
+          </button>
+          <button type="button" class="prio-chip" :class="{ active: priority === 'low' && status === 'new' }"
+                  :disabled="priorityCounts.low === 0" @click="jumpToPriority('low')" title="Show new low-priority conversations">
+            <i class="dot low"></i><b x-text="priorityCounts.low"></b><span>Low</span>
+          </button>
+        </div>
+        <button type="button" class="bulk" :class="{ confirm: confirmMarkAll }"
+                x-show="status === 'new' && total > 0" :disabled="markingAll"
+                @click="onBulkClick()" @blur="confirmMarkAll = false" x-text="bulkLabel()"></button>
+      </div>
+    </div>
+
+    <!-- Status tabs double as the counters -->
+    <div class="state-tabs" role="tablist" aria-label="Status">
+      <button type="button" role="tab" :aria-selected="status === 'new'" :class="{ on: status === 'new' }" @click="setStatusFilter('new')">New <em x-text="count('new')"></em></button>
+      <button type="button" role="tab" :aria-selected="status === ''" :class="{ on: status === '' }" @click="setStatusFilter('')">Open <em x-text="count('new') + count('reviewed')"></em></button>
+      <button type="button" role="tab" :aria-selected="status === 'reviewed'" :class="{ on: status === 'reviewed' }" @click="setStatusFilter('reviewed')">Reviewed <em x-text="count('reviewed')"></em></button>
+      <button type="button" role="tab" :aria-selected="status === 'dismissed'" :class="{ on: status === 'dismissed' }" @click="setStatusFilter('dismissed')">Dismissed <em x-text="count('dismissed')"></em></button>
+    </div>
+
+    <div class="toolbar">
+      <input type="search" aria-label="Search" placeholder="Search conversations…" x-model="q" @input.debounce.400ms="reload()">
+      <select aria-label="Source" x-model="source" @change="reload()">
+        <option value="">All sources</option>
+        <option value="x">X</option><option value="facebook">Facebook</option>
+        <option value="tiktok">TikTok</option><option value="nairaland">Nairaland</option>
+        <option value="web">Web</option>
+      </select>
+      <select aria-label="Intent" x-model="intent" @change="reload()">
+        <option value="">All intents</option>
+        <template x-for="i in intents" :key="i.intent">
+          <option :value="i.intent" x-text="i.intent + ' (' + i.n + ')'"></option>
+        </template>
+        <template x-if="otherCount > 0"><option value="other" x-text="'Other (' + otherCount + ')'"></option></template>
+      </select>
+      <select aria-label="Who posted" x-model="author" @change="reload()">
+        <option value="">Anyone</option>
+        <option value="individual">Individuals</option>
+        <option value="organisation">Organisations</option>
+        <option value="media">Media</option>
+      </select>
+      <select aria-label="Priority" x-model="priority" @change="reload()">
+        <option value="">Any priority</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <select aria-label="Sort" x-model="sort" @change="reload()">
+        <option value="">Newest first</option>
+        <option value="priority">High priority first</option>
+      </select>
+    </div>
+
+    <p class="err" x-show="error" x-text="error"></p>
+    <p class="bulk-done" x-show="bulkMessage" x-text="bulkMessage"></p>
+
+    <div class="split">
+      <section>
+        <p class="empty" x-show="!loading && !error && items.length === 0">No conversations match these filters. Try a different status or clear the search.</p>
+        <div class="list">
+          <template x-for="c in items" :key="c.id">
+            <article class="row pick" :class="{ done: c.status !== 'new', sel: sel === c.id }"
+                     :data-priority="c.priority || ''"
+                     role="button" tabindex="0" :aria-pressed="sel === c.id"
+                     @click="pick(c)" @keydown.enter.prevent="pick(c)" @keydown.space.prevent="pick(c)">
+              <div class="src" x-html="srcIcon(c.source)"></div>
+              <div>
+                <h3 class="hl" x-text="c.title || c.snippet"></h3>
+                <p class="snip" x-show="body(c)" x-text="body(c)"></p>
+                <div class="row-meta">
+                  <span>Found via <b x-text="c.matched_term"></b></span>
+                  <span x-text="fmtWhen(c)"></span>
+                </div>
+                <div class="sig" x-show="c.priority">
+                  <span class="pill" x-text="c.intent"></span>
+                  <span class="prio"><i class="dot" :class="c.priority"></i><span x-text="c.priority + ' priority'"></span></span>
+                </div>
+              </div>
+            </article>
+          </template>
+        </div>
+        <div class="pager" x-show="total > 0">
+          <button class="btn" :disabled="offset === 0" @click="offset = Math.max(0, offset - limit); load()">Previous</button>
+          <span x-text="(offset + 1) + '–' + Math.min(offset + limit, total) + ' of ' + total"></span>
+          <button class="btn" :disabled="offset + limit >= total" @click="offset += limit; load()">Next</button>
+        </div>
+      </section>
+
+      <aside class="panel" :class="{ open: sel }" aria-label="Conversation details">
+        <p class="empty" x-show="!sel">Select a conversation to read it and decide what to do next.</p>
+        <p class="empty" x-show="sel && dLoading">Loading…</p>
+
+        <template x-if="sel && d && !dLoading">
+          <div style="display:flex;flex-direction:column;min-height:0">
+            <div class="pnl-body">
+              <div class="pnl-head">
+                <span class="src" x-html="srcIcon(d.source, true)"></span>
+                <button class="iconbtn" @click="close()" aria-label="Close details" title="Close">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+              </div>
+              <h3 class="pnl-title" x-text="d.title || 'Post'"></h3>
+              <p class="meta" x-text="fmtWhen(d) + (d.author ? ' by ' + d.author : '')"></p>
+
+              <section class="ai" x-show="d.priority">
+                <div class="ai-head">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 3l1.9 5.6L17.5 10.5l-5.6 1.9L10 18l-1.9-5.6L2.5 10.5l5.6-1.9z"/><path d="M18.5 3l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+                  <span>AI breakdown</span>
+                  <span class="ai-mode"><i class="dot" :class="d.monitor_mode || 'demand'"></i><span x-text="modeLabel(d.monitor_mode || 'demand')"></span></span>
+                </div>
+                <div class="ai-badges">
+                  <span class="ai-intent" x-text="d.intent"></span>
+                  <span class="ai-prio" :class="d.priority"><i></i><span x-text="d.priority + ' priority'"></span></span>
+                </div>
+                <p class="ai-why" x-text="d.reason || 'No reason given.'"></p>
+                <dl class="ai-facts">
+                  <dt>Posted by</dt><dd x-text="authorLabel(d.author_type)"></dd>
+                  <dt>Place</dt><dd x-text="d.location || 'None mentioned'"></dd>
+                  <dt>Language</dt><dd x-text="d.language || 'Not detected'"></dd>
+                </dl>
+                <template x-if="metaRows().length > 0">
+                  <dl class="ai-meta">
+                    <template x-for="row in metaRows()" :key="row.key">
+                      <div class="ai-meta-row"><dt x-text="row.label"></dt><dd x-text="row.value"></dd></div>
+                    </template>
+                  </dl>
+                </template>
+              </section>
+              <p class="meta" style="margin-top:18px" x-show="!d.priority">Not analysed yet. Posts from the last 14 days are labelled automatically.</p>
+
+              <div class="block">
+                <h3>The post</h3>
+                <div class="post" :class="{ clamp: long(d) && !full }" x-text="d.text || d.title || ''"></div>
+                <button class="linkbtn" style="margin-top:8px" x-show="long(d)" @click="full = !full" x-text="full ? 'Show less' : 'Show full post'"></button>
+              </div>
+              <div><a class="btn origin" :href="safeUrl(d.url)" target="_blank" rel="noopener noreferrer">Open original</a></div>
+              <p class="meta" style="margin-top:18px" x-text="'Monitor: ' + d.monitor_name + ' · found via: ' + d.matched_term"></p>
+            </div>
+
+            <div class="actbar">
+              <button class="btn ghost" x-show="d.status !== 'dismissed'" @click="setStatus('dismissed')">Dismiss</button>
+              <button class="btn ghost" x-show="d.status !== 'new'" @click="setStatus('new')">Mark new</button>
+              <span class="grow"></span>
+              <button class="btn" x-show="d.status !== 'reviewed'" @click="setStatus('reviewed')">Mark reviewed</button>
+              <span class="in-pipe" x-show="opportunityId"><i></i>In pipeline</span>
+              <button class="btn solid" x-show="!opportunityId" @click="createOpportunity()" :disabled="creatingOpp"
+                      x-text="creatingOpp ? 'Creating…' : 'Add to pipeline'"></button>
+            </div>
+          </div>
+        </template>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    function conversations() {
+      return {
+        items: [], total: 0, summary: [], intents: [], otherCount: 0,
+        priorityCounts: { high: 0, medium: 0, low: 0 },
+        jumpCursor: {},
+        sel: null, d: null, dLoading: false,
+        full: false,
+        creatingOpp: false,
+        opportunityId: null,
+        confirmMarkAll: false,
+        markingAll: false,
+        bulkMessage: '',
+        source: '', status: 'new', intent: '', author: '', priority: '', sort: '', q: '',
+        offset: 0, limit: 20, loading: true, error: '',
+
+        async init() {
+          await Promise.all([this.load(), this.loadSummary(), this.loadFilters(), this.loadPriorityCounts()]);
+        },
+        setStatusFilter(v) { this.status = v; this.reload(); },
+        reload() {
+          this.offset = 0;
+          this.jumpCursor = {};
+          this.confirmMarkAll = false;
+          this.bulkMessage = '';
+          this.load();
+          this.loadPriorityCounts();
+        },
+        async load() {
+          this.loading = true; this.error = '';
+          const p = new URLSearchParams({ limit: this.limit, offset: this.offset });
+          for (const k of ['source', 'status', 'intent', 'author', 'priority', 'sort']) {
+            if (this[k]) p.set(k, this[k]);
+          }
+          if (this.q.trim()) p.set('q', this.q.trim());
+          try { const r = await api('/api/conversations?' + p); this.items = r.items; this.total = r.total; }
+          catch (e) { this.error = e.message; }
+          this.loading = false;
+        },
+        async loadSummary() { try { this.summary = (await api('/api/conversations/summary')).rows; } catch {} },
+        async loadFilters() {
+          try { const r = await api('/api/conversations/filters'); this.intents = r.intents; this.otherCount = r.other; } catch {}
+        },
+        async loadPriorityCounts() {
+          try { this.priorityCounts = await api('/api/conversations/priority-counts'); } catch {}
+        },
+        count(st) { return this.summary.filter((s) => s.status === st).reduce((n, s) => n + s.n, 0); },
+
+        bulkLabel() {
+          if (this.markingAll) return 'Marking…';
+          if (this.confirmMarkAll) return 'Confirm — mark ' + this.total + ' as reviewed?';
+          return 'Mark ' + this.total + ' as reviewed';
+        },
+        onBulkClick() {
+          if (this.confirmMarkAll) { this.markAllReviewed(); return; }
+          this.confirmMarkAll = true;
+        },
+        async markAllReviewed() {
+          this.markingAll = true;
+          this.error = '';
+          try {
+            const body = {};
+            for (const k of ['source', 'intent', 'author', 'priority']) if (this[k]) body[k] = this[k];
+            if (this.q.trim()) body.q = this.q.trim();
+            const r = await api('/api/conversations/mark-reviewed', { method: 'POST', body });
+            this.bulkMessage = 'Marked ' + r.updated + ' as reviewed.';
+            this.confirmMarkAll = false;
+            await Promise.all([this.load(), this.loadSummary(), this.loadPriorityCounts()]);
+          } catch (e) {
+            this.error = e.message;
+          } finally {
+            this.markingAll = false;
+          }
+        },
+        onEscape() {
+          if (this.confirmMarkAll) { this.confirmMarkAll = false; return; }
+          this.close();
+        },
+
+        async jumpToPriority(p) {
+          if (this.priority !== p || this.status !== 'new') {
+            this.priority = p;
+            this.status = 'new';
+            this.offset = 0;
+            this.jumpCursor = {};
+            this.confirmMarkAll = false;
+            await this.load();
+            this.$nextTick(() => this.flashRow(0));
+            return;
+          }
+          const rows = this.$root.querySelectorAll('.list .row');
+          if (!rows.length) return;
+          const cur = this.jumpCursor[p] ?? -1;
+          const next = cur + 1 >= rows.length ? 0 : cur + 1;
+          this.jumpCursor[p] = next;
+          this.flashRow(next);
+        },
+        flashRow(i) {
+          const rows = this.$root.querySelectorAll('.list .row');
+          const el = rows[i];
+          if (!el) return;
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.remove('jump-flash');
+          void el.offsetWidth;
+          el.classList.add('jump-flash');
+          setTimeout(() => el.classList.remove('jump-flash'), 1400);
+        },
+
+        async pick(c) {
+          this.sel = c.id; this.d = null; this.dLoading = true; this.error = ''; this.full = false;
+          this.opportunityId = null;
+          try {
+            const r = await api('/api/conversations/' + c.id);
+            if (this.sel === c.id) {
+              this.d = r;
+              this.opportunityId = r.opportunity_id || null;
+            }
+          } catch (e) { this.error = e.message; }
+          this.dLoading = false;
+        },
+        close() { this.sel = null; this.d = null; },
+        long(d) { return (d.text || '').length > 700; },
+        body(c) {
+          const s = (c.snippet || '').trim(), t = (c.title || '').trim();
+          if (!s || !t) return '';
+          return s.toLowerCase().startsWith(t.toLowerCase()) ? s.slice(t.length).trim() : s;
+        },
+        authorLabel(a) {
+          const m = { individual: 'Probably an individual', organisation: 'Probably an organisation', media: 'Probably a news outlet' };
+          return (m[a] || 'Unknown');
+        },
+        modeLabel(m) {
+          return { demand: 'Demand', research: 'Research', policy: 'Policy', brand: 'Brand' }[m] || (m || '');
+        },
+        metaRows() {
+          if (!this.d?.metadata) return [];
+          const labelMap = {
+            need: 'Need', category: 'Category',
+            stance: 'Stance', issue: 'Issue', affected_group: 'Affected group',
+            sentiment: 'Sentiment', role: 'Role',
+            brand: 'Brand', competitor: 'Competitor',
+          };
+          return Object.entries(this.d.metadata)
+            .filter(([_, v]) => v !== null && v !== undefined && v !== '')
+            .map(([k, v]) => ({
+              key: k,
+              label: labelMap[k] || k.replace(/_/g, ' '),
+              value: String(v),
+            }));
+        },
+        async createOpportunity() {
+          if (!this.sel) return;
+          this.creatingOpp = true; this.error = '';
+          try {
+            const r = await api('/api/opportunities', { method: 'POST', body: { account_mention_id: this.sel } });
+            this.opportunityId = r.opportunity.id;
+          } catch (e) {
+            if (/already has an opportunity/i.test(e.message)) {
+              this.error = 'This conversation already has a pipeline item.';
+            } else {
+              this.error = e.message;
+            }
+          } finally {
+            this.creatingOpp = false;
+          }
+        },
+
+        async setStatus(status) {
+          if (!this.sel) return;
+          try {
+            await api('/api/conversations/' + this.sel, { method: 'PATCH', body: { status } });
+            if (this.d) this.d.status = status;
+            await Promise.all([this.load(), this.loadSummary(), this.loadPriorityCounts()]);
+          } catch (e) { this.error = e.message; }
+        },
+      };
+    }
+  </script>
+</body>
+</html>
