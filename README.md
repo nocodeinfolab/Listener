@@ -1,6 +1,6 @@
 # Listener
 
-Self-hosted social listening for Nigerian businesses. Watches the web and public social posts for your keywords on a schedule, stores matches in Postgres, and uses an LLM to sort them into signals, conversations, and opportunities you can act on.
+Self-hosted social listening for Nigerian businesses, researchers and public figures. Watches the web and public social posts for your keywords on a schedule, stores matches in Postgres, and uses an LLM to sort them into signals, conversations, and opportunities you can act on.
 
 ## What it does
 
